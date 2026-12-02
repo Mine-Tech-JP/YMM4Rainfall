@@ -4,7 +4,10 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Debug',
     [switch]$Graphics,
-    [switch]$Preview
+    [switch]$Preview,
+    [string]$DotNetPath = 'dotnet',
+    [string]$YMM4DirPath,
+    [string]$WindowsSdkCache
 )
 
 Set-StrictMode -Version Latest
@@ -20,12 +23,13 @@ if ($Preview) {
 
 Push-Location -LiteralPath $projectRoot
 try {
-    & (Join-Path $PSScriptRoot 'build.ps1') -Configuration $Configuration
-    $verificationPath = Join-Path $projectRoot "tests/YMM4Rainfall.Verification/bin/$Configuration/net10.0-windows10.0.19041.0/YMM4Rainfall.Verification.exe"
+    $dotnetExecutable = (Get-Command $DotNetPath -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    & (Join-Path $PSScriptRoot 'build.ps1') -Configuration $Configuration -DotNetPath $dotnetExecutable -YMM4DirPath $YMM4DirPath -WindowsSdkCache $WindowsSdkCache
+    $verificationPath = Join-Path $projectRoot "tests/YMM4Rainfall.Verification/bin/$Configuration/net11.0-windows10.0.19041.0/YMM4Rainfall.Verification.dll"
     $verificationArguments = @()
     if ($Graphics -or $Preview) { $verificationArguments += '--graphics' }
     if ($Preview) { $verificationArguments += '--preview' }
-    & $verificationPath @verificationArguments
+    & $dotnetExecutable $verificationPath @verificationArguments
     if ($LASTEXITCODE -ne 0) { throw '降雨の検証に失敗しました。上の検証結果を確認してください。' }
 
     if ($Preview) {

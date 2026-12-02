@@ -11,6 +11,9 @@ internal sealed record RainfallPngData(byte[] Bytes, byte[] Pixels, int Width, i
 {
     public const int MaximumBytes = 16 * 1024 * 1024;
     public static RainfallPngData Load(string path)
+        => Decode(ReadBytes(path));
+
+    internal static byte[] ReadBytes(string path)
     {
         if (!string.Equals(Path.GetExtension(path), ".png", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("PNG形式の画像を選択してください。");
@@ -18,7 +21,7 @@ internal sealed record RainfallPngData(byte[] Bytes, byte[] Pixels, int Width, i
         if (file.Length > MaximumBytes) throw new InvalidDataException("画像は16 MB以下にしてください。");
         var bytes = new byte[checked((int)file.Length)];
         file.ReadExactly(bytes);
-        return Decode(bytes);
+        return bytes;
     }
 
     internal static RainfallPngData Decode(byte[] bytes)

@@ -27,6 +27,9 @@ internal sealed class RainfallRenderer : IDisposable
     private readonly RainfallPng png = new();
     private readonly SnowGraphicsCache snow;
     public string PngStatus => png.Status;
+    internal int PngDecodeCount => png.DecodeCount;
+    internal RainfallImageVerification? PngVerification => png.Verification;
+    internal void ForgetPng() { png.Dispose(); ClearRain(); }
     internal int SnowCacheEntryCount => snow.CachedImageCount;
     internal int SnowCacheCreationCount => snow.CreationCount;
 
@@ -107,7 +110,7 @@ internal sealed class RainfallRenderer : IDisposable
         ClearRain();
     }
 
-    public void Render(RainfallParameters parameters, double seconds, RainfallTravel? travel = null, RainfallEmission? emission = null, string pngPath = "", Func<RainfallBounds, RainfallStroke[]>? frameFactory = null)
+    public void Render(RainfallParameters parameters, double seconds, RainfallTravel? travel = null, RainfallEmission? emission = null, RainfallImageSnapshot? pngImage = null, Func<RainfallBounds, RainfallStroke[]>? frameFactory = null, RainfallImageVerification? pngVerification = null)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (input is null)
@@ -117,7 +120,7 @@ internal sealed class RainfallRenderer : IDisposable
         }
 
         parameters = parameters.Normalize();
-        var pngBitmap = parameters.Shape == RainfallShape.Png ? png.Update(drawingContext, pngPath, parameters) : null;
+        var pngBitmap = parameters.Shape == RainfallShape.Png ? png.Update(drawingContext, pngImage, parameters, pngVerification) : null;
         if (parameters.Shape == RainfallShape.Png && pngBitmap is null)
         {
             ClearRain();

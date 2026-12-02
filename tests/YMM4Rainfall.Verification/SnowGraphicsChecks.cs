@@ -111,7 +111,7 @@ internal static class SnowGraphicsChecks
             var firstVisible = -1;
             for (var frame = 0; frame <= 60; frame++)
             {
-                renderer.Render(p, frame / 60.0, pngPath: RainfallBuiltInImage.PigPath,
+                renderer.Render(p, frame / 60.0, pngImage: RainfallBuiltInImage.PigSnapshot,
                     frameFactory: bounds => source.Evaluate(bounds, frame, 1200, 60, "pig-onset", _ => p));
                 Draw(context, target, renderer.Output);
                 var pixels = ReadPixels(context, target);
@@ -120,7 +120,7 @@ internal static class SnowGraphicsChecks
             Console.WriteLine($"標準ブタの先頭表示: {firstVisible / 60.0:F3} 秒（640×480、60 FPS）");
             require(firstVisible > 0 && firstVisible <= 18);
             var stopped = p with { Speed = 0, RotationAngle = 0, InitialRotationVariation = 0 };
-            renderer.Render(stopped, 1, pngPath: RainfallBuiltInImage.PigPath,
+            renderer.Render(stopped, 1, pngImage: RainfallBuiltInImage.PigSnapshot,
                 frameFactory: bounds => new WeatherFrameSource().Evaluate(bounds, 60, 1200, 60,
                     "stopped-pig-onset", _ => stopped));
             Draw(context, target, renderer.Output);
@@ -129,22 +129,22 @@ internal static class SnowGraphicsChecks
 
         check("標準PNG: DLL内のブタが原本と同じ画素で描画され、左右回転を区別", () =>
         {
-            var builtIn = RainfallBuiltInImage.LoadPig();
+            var builtIn = RainfallBuiltInImage.PigSnapshot.Decode();
             var original = RainfallPngData.Load(Path.GetFullPath("samples/pig-side-256.png"));
-            require(builtIn.Bytes.SequenceEqual(original.Bytes));
+            require(RainfallBuiltInImage.PigEntry.Hash == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(original.Bytes)));
             require(builtIn.Pixels.SequenceEqual(original.Pixels));
             var parameters = RainfallParameters.Default with { Shape = RainfallShape.Png, PngScale = 100, Red = 1, Green = 1, Blue = 1 };
-            byte[] Pig(string path, float rotation)
+            byte[] Pig(RainfallImageSnapshot image, float rotation)
             {
-                renderer.Render(parameters, 0, pngPath: path, frameFactory: _ =>
+                renderer.Render(parameters, 0, pngImage: image, frameFactory: _ =>
                     [new RainfallStroke(Center, Center, 1, 1, 256, rotation, false, 0)]);
                 Draw(context, target, renderer.Output);
                 return ReadPixels(context, target);
             }
-            var normal = Pig(RainfallBuiltInImage.PigPath, 0);
+            var normal = Pig(RainfallBuiltInImage.PigSnapshot, 0);
             require(!normal.SequenceEqual(transparentInput));
-            require(normal.SequenceEqual(Pig(Path.GetFullPath("samples/pig-side-256.png"), 0)));
-            require(!Pig(RainfallBuiltInImage.PigPath, -100).SequenceEqual(Pig(RainfallBuiltInImage.PigPath, 100)));
+            require(normal.SequenceEqual(Pig(VerificationImages.Load(Path.GetFullPath("samples/pig-side-256.png")), 0)));
+            require(!Pig(RainfallBuiltInImage.PigSnapshot, -100).SequenceEqual(Pig(RainfallBuiltInImage.PigSnapshot, 100)));
         });
 
         byte[] Render(RainfallParameters parameters, int variant = 0, float rotation = 0, float size = 160)
@@ -206,7 +206,7 @@ internal static class SnowGraphicsChecks
                 var source = new WeatherFrameSource();
                 byte[] Evaluate(RainfallEffect settings, WeatherFrameSource evaluator, long frame)
                 {
-                    renderer.Render(settings.GetParameters(frame, 120, 30), frame / 30.0, pngPath: pngPath,
+                    renderer.Render(settings.GetParameters(frame, 120, 30), frame / 30.0, pngImage: VerificationImages.Load(pngPath),
                         frameFactory: bounds => evaluator.Evaluate(bounds, frame, 120, 30, settings.MotionSignature(120, 30),
                             sample => settings.GetParameters(sample, 120, 30)));
                     Draw(context, target, renderer.Output);

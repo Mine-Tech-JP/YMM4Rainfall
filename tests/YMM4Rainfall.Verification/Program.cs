@@ -51,6 +51,9 @@ internal static class Program
         SnowCrystalChecks.Run(Check, Require);
         WeatherPresetChecks.Run(Check, Require);
         ImageLibraryChecks.Run(Check, Require);
+        ImageSnapshotChecks.Run(Check, Require);
+        PngScaleChecks.Run(Check, Require);
+        BackgroundSnapshotChecks.Run(Check, Require);
         if (args.Contains("--graphics", StringComparer.Ordinal))
         {
             Check("Direct2D描画の初期化とピクセル検証", () => GraphicsChecks.Run(Check, Require, args.Contains("--preview", StringComparer.Ordinal)));

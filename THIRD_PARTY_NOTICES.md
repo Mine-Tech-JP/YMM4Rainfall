@@ -1,16 +1,16 @@
 # 第三者ライブラリの表記
 
-2026年9月12日確認。YMM4Rainfall 1.0.0の本体プロジェクトが参照するライブラリを記載します。これらはYMM4側のDLLを利用し、プロジェクトではPrivate=falseを指定しています。今回確認したRelease出力はYMM4Rainfall.dll、PDB、deps.jsonのみで、以下の第三者DLLは含まれていません。配布物作成時にも内容を確認してください。
+2026年12月2日確認。YMM4Rainfall 1.0.1 の本体プロジェクトが参照するライブラリを記載します。これらは YMM4 側の DLL を利用し、プロジェクトでは Private=false を指定しています。プラグインの配布物には第三者 DLL を同梱しません。
 
 YukkuriMovieMaker.PluginおよびYukkuriMovieMaker.ControlsはYMM4の提供物です。本プロジェクトのMPL-2.0は適用されません。利用条件は[ゆっくりMovieMaker4公式サイト](https://manjubox.net/ymm4/)を参照してください。本書はYMM4本体の全依存を網羅するものではありません。
 
-以下の版は開発用YMM4 Lite 4.56.1.0内のDLLのProductVersionから取得しました。ライセンス本文は、そのコミットの公式リポジトリから取得しています。
+以下は YMM4 Lite 4.58.0.0 に含まれる DLL の製品バージョンです。ライセンス本文の参照元を各項目に記載しています。
 
 ## Vortice.Windows
 
 対象：Vortice.Direct2D1、Vortice.DirectX、Vortice.DXGI
 
-版：2.1.8-beta、コミット：7adb7e8b5cfb849737a93491122cce68af35c760
+バージョン 2.1.8-beta
 
 [ライセンス原文](https://github.com/amerkoleci/Vortice.Windows/blob/7adb7e8b5cfb849737a93491122cce68af35c760/LICENSE)
 
@@ -41,7 +41,7 @@ DEALINGS IN THE SOFTWARE.
 
 ## Vortice.Mathematics
 
-版：1.4.12、コミット：407974e503
+バージョン 1.4.12（コミット `407974e503`）
 
 [ライセンス原文](https://github.com/amerkoleci/Vortice.Mathematics/blob/407974e503/LICENSE)
 
@@ -74,7 +74,7 @@ DEALINGS IN THE SOFTWARE.
 
 対象：SharpGen.Runtime、SharpGen.Runtime.COM
 
-版：2.0.0-beta.10、コミット：795f04e87a8915f56ce540214b308731c3a52e5d
+バージョン 2.0.0-beta.10（コミット `795f04e87a8915f56ce540214b308731c3a52e5d`）
 
 [ライセンス原文](https://github.com/SharpGenTools/SharpGenTools/blob/795f04e87a8915f56ce540214b308731c3a52e5d/LICENSE.txt)
 

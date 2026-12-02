@@ -731,48 +731,51 @@ internal sealed class RainfallEffect : VideoEffectBase, IJsonOnDeserializing, IJ
     [OnDeserializing] private void BeforeJsonLoad(StreamingContext context) => OnDeserializing();
     [OnDeserialized] private void AfterJsonLoad(StreamingContext context) => OnDeserialized();
 
-    internal RainfallParameters GetParameters(long frame, long duration, int fps, int pngSourceSize = 0) => new(
-        AmountAnimation.GetValue(frame, duration, fps), SpeedAnimation.GetValue(frame, duration, fps),
-        IsSnow ? 0 : AngleAnimation.GetValue(frame, duration, fps), LengthAnimation.GetValue(frame, duration, fps),
-        ThicknessAnimation.GetValue(frame, duration, fps), Opacity.GetValue(frame, duration, fps) * ColorAlpha / 255, Seed,
-        ThicknessVariation.GetValue(frame, duration, fps), OnsetEnabled, StartSeconds, AppearanceSeconds,
-        Red.GetValue(frame, duration, fps) / 100, Green.GetValue(frame, duration, fps) / 100, Blue.GetValue(frame, duration, fps) / 100,
-        SpeedVariation.GetValue(frame, duration, fps), RampEnabled, RampSeconds, Shape, ParticleSize.GetValue(frame, duration, fps),
-        OpacityVariation.GetValue(frame, duration, fps), RotationAngle.GetValue(frame, duration, fps), RotationSpeed,
-        FollowDirection, KeepUpright, LensReflection.GetValue(frame, duration, fps), MirrorWhenUpright, SwayEnabled, SwayAmplitude, SwayPeriod)
+    internal RainfallParameters GetParameters(long frame, long duration, int fps, int pngSourceSize = 0)
     {
-        Kind = Kind, SnowMotion = SnowMotion, WindEnabled = IsWindSupported && WindEnabled,
-        PngScale = PngScale.GetValue(frame, duration, fps),
-        PngSourceSize = pngSourceSize,
-        PngMaximumScale = PngScale.AnimationType == AnimationType.なし
-            ? RainfallParameters.NormalizePngScale(PngScale.GetFirstValue()) : RainfallParameters.MaximumPngScale,
-        CrystalStyle = CrystalStyle,
-        WindAngle = WindAngle.GetValue(frame, duration, fps),
-        WindSpeed = WindSpeed.GetValue(frame, duration, fps),
-        WindVariation = WindVariation.GetValue(frame, duration, fps),
-        DriftWidth = DriftWidth.GetValue(frame, duration, fps),
-        LocalCenterX = LocalCenterX.GetValue(frame, duration, fps),
-        LocalCenterY = LocalCenterY.GetValue(frame, duration, fps),
-        VortexRadius = VortexRadius.GetValue(frame, duration, fps),
-        VortexSpeed = VortexSpeed.GetValue(frame, duration, fps),
-        UpdraftWidth = UpdraftWidth.GetValue(frame, duration, fps),
-        UpdraftHeight = UpdraftHeight.GetValue(frame, duration, fps),
-        UpdraftSpeed = UpdraftSpeed.GetValue(frame, duration, fps),
-        OutlineOpacity = OutlineOpacity.GetValue(frame, duration, fps),
-        MotionBlurEnabled = MotionBlurEnabled,
-        MotionBlurMode = MotionBlurMode,
-        MotionBlurStrength = MotionBlurStrength.GetValue(frame, duration, fps),
-        WindRate = WindRate,
-        WindResponseVariation = WindResponseVariation,
-        RainSizeMotionLinked = RainSizeMotionLinked,
-        DriftRate = DriftRate,
-        DriftIrregularity = DriftIrregularity,
-        VortexClockwise = VortexClockwise,
-        SnowSoftness = SnowSoftness,
-        InitialRotationVariation = InitialRotationVariation,
-        RotationSpeedVariation = RotationSpeedVariation,
-        DriftEnabled = IsSnow && DriftEnabled,
-    };
+        var (pngScale, pngMaximumScale) = RainfallPngScale.Evaluate(PngScale, frame, duration, fps);
+        return new(
+            AmountAnimation.GetValue(frame, duration, fps), SpeedAnimation.GetValue(frame, duration, fps),
+            IsSnow ? 0 : AngleAnimation.GetValue(frame, duration, fps), LengthAnimation.GetValue(frame, duration, fps),
+            ThicknessAnimation.GetValue(frame, duration, fps), Opacity.GetValue(frame, duration, fps) * ColorAlpha / 255, Seed,
+            ThicknessVariation.GetValue(frame, duration, fps), OnsetEnabled, StartSeconds, AppearanceSeconds,
+            Red.GetValue(frame, duration, fps) / 100, Green.GetValue(frame, duration, fps) / 100, Blue.GetValue(frame, duration, fps) / 100,
+            SpeedVariation.GetValue(frame, duration, fps), RampEnabled, RampSeconds, Shape, ParticleSize.GetValue(frame, duration, fps),
+            OpacityVariation.GetValue(frame, duration, fps), RotationAngle.GetValue(frame, duration, fps), RotationSpeed,
+            FollowDirection, KeepUpright, LensReflection.GetValue(frame, duration, fps), MirrorWhenUpright, SwayEnabled, SwayAmplitude, SwayPeriod)
+        {
+            Kind = Kind, SnowMotion = SnowMotion, WindEnabled = IsWindSupported && WindEnabled,
+            PngScale = pngScale,
+            PngSourceSize = pngSourceSize,
+            PngMaximumScale = pngMaximumScale,
+            CrystalStyle = CrystalStyle,
+            WindAngle = WindAngle.GetValue(frame, duration, fps),
+            WindSpeed = WindSpeed.GetValue(frame, duration, fps),
+            WindVariation = WindVariation.GetValue(frame, duration, fps),
+            DriftWidth = DriftWidth.GetValue(frame, duration, fps),
+            LocalCenterX = LocalCenterX.GetValue(frame, duration, fps),
+            LocalCenterY = LocalCenterY.GetValue(frame, duration, fps),
+            VortexRadius = VortexRadius.GetValue(frame, duration, fps),
+            VortexSpeed = VortexSpeed.GetValue(frame, duration, fps),
+            UpdraftWidth = UpdraftWidth.GetValue(frame, duration, fps),
+            UpdraftHeight = UpdraftHeight.GetValue(frame, duration, fps),
+            UpdraftSpeed = UpdraftSpeed.GetValue(frame, duration, fps),
+            OutlineOpacity = OutlineOpacity.GetValue(frame, duration, fps),
+            MotionBlurEnabled = MotionBlurEnabled,
+            MotionBlurMode = MotionBlurMode,
+            MotionBlurStrength = MotionBlurStrength.GetValue(frame, duration, fps),
+            WindRate = WindRate,
+            WindResponseVariation = WindResponseVariation,
+            RainSizeMotionLinked = RainSizeMotionLinked,
+            DriftRate = DriftRate,
+            DriftIrregularity = DriftIrregularity,
+            VortexClockwise = VortexClockwise,
+            SnowSoftness = SnowSoftness,
+            InitialRotationVariation = InitialRotationVariation,
+            RotationSpeedVariation = RotationSpeedVariation,
+            DriftEnabled = IsSnow && DriftEnabled,
+        };
+    }
 
     internal RainfallTravel GetVelocity(long frame, long duration, int fps) =>
         RainfallTravel.Velocity(SpeedAnimation.GetValue(frame, duration, fps), IsSnow ? 0 : AngleAnimation.GetValue(frame, duration, fps), SpeedVariation.GetValue(frame, duration, fps));

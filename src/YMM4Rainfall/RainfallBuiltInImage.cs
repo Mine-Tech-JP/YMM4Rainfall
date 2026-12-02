@@ -8,20 +8,20 @@ namespace YMM4Rainfall;
 internal static class RainfallBuiltInImage
 {
     internal static readonly Guid PigId = new("b512c68a-572c-46d0-84c9-b2138377ab7d");
-    internal const string PigPath = "builtin://YMM4Rainfall/pig/1";
-    internal static RainfallPngData LoadPig()
+    private static readonly Lazy<RainfallImageSnapshot> Pig = new(LoadPig);
+    internal static RainfallImageSnapshot PigSnapshot => Pig.Value;
+    internal static RainfallImageEntry PigEntry => PigSnapshot.Entry;
+
+    private static RainfallImageSnapshot LoadPig()
     {
         using var stream = typeof(RainfallBuiltInImage).Assembly.GetManifestResourceStream("YMM4Rainfall.BuiltIn.Pig.png")
             ?? throw new InvalidDataException("標準画像のブタを読み込めません。プラグインを再配置してください。");
         using var buffer = new MemoryStream();
         stream.CopyTo(buffer);
-        return RainfallPngData.Decode(buffer.ToArray());
-    }
-    private static readonly Lazy<RainfallImageEntry> Entry = new(() =>
-    {
-        var data = LoadPig();
-        return new(PigId, "ブタ（標準画像）", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data.Bytes)),
+        var bytes = buffer.ToArray();
+        var data = RainfallPngData.Decode(bytes);
+        var entry = new RainfallImageEntry(PigId, "ブタ（標準画像）", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
             1, data.Width, data.Height);
-    });
-    internal static RainfallImageEntry PigEntry => Entry.Value;
+        return RainfallImageSnapshot.Create(entry, bytes);
+    }
 }

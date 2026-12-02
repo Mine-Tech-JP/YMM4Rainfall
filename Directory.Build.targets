@@ -1,0 +1,37 @@
+<Project>
+  <!-- Lite 4.58.0.0 で検証した本体と両プロジェクトの直接参照。旧版と同じアセンブリ版の DLL も識別します。 -->
+  <ItemGroup>
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)YukkuriMovieMaker.dll" ExpectedHash="C0AC9910D12A43E42CE354ED78233000D2C9005DE7A62B0088AFE3BE0F42FDF0" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)YukkuriMovieMaker.Plugin.dll" ExpectedHash="E4CFE084189DA33D0065EA123728C5A233BC281FEC21A4946E53043494ABC66C" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)YukkuriMovieMaker.Controls.dll" ExpectedHash="CA5570F4657DDDB40D5834A1EC9C0C31396786529FF373D2CF86F1232799D3E4" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)Vortice.Direct2D1.dll" ExpectedHash="DC9E9305D887A0506CB42C28A6E7E3AB7156BBCEA0DA5FB2E16F3827D50AD650" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)Vortice.Direct3D11.dll" ExpectedHash="28345A02725762E0331E30F6DACB2DEB11356F13F28221063A63E1C7063198DC" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)Vortice.DirectX.dll" ExpectedHash="379510CB545D87AC56226953ABE0E66615886384A90897200EE2FA9245DF4971" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)Vortice.DXGI.dll" ExpectedHash="58EF2688C0AE18E300FA45CAABDAE365C1C0C40A12681CAFC7B9AA1238E9BBB6" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)Vortice.Mathematics.dll" ExpectedHash="DC7F8F89A7D190E6E237A23D96143920F3F7C069EA0C19B9444CE885DF95277B" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)SharpGen.Runtime.dll" ExpectedHash="C5165B04517987AF9F59B03F19DA4858606AF1690CF5BB4D10D603424C0E3EE8" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)SharpGen.Runtime.COM.dll" ExpectedHash="68294DB1B3333473DB170B984937E68C20A00766050DE46BFA62EE3FC7D57A7A" />
+    <YMM4HostFile Include="$(YMM4ReferenceDirectory)Newtonsoft.Json.dll" ExpectedHash="A28C251DFE36D881E9E2462E171441B8B0EC156FE3F452602C9149B1B9EFE05B" />
+  </ItemGroup>
+
+  <Target Name="ValidateYMM4HostFiles" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(YMM4ReferenceDirectory)' == ''"
+           Text="YMM4DirPath に YMM4 Lite 4.58.0.0 の参照先を指定してください。" />
+    <Error Condition="!Exists('%(YMM4HostFile.FullPath)')"
+           Text="YMM4 の参照 DLL が見つかりません: %(YMM4HostFile.FullPath)" />
+    <GetFileHash Files="@(YMM4HostFile)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_HashedYMM4HostFile" />
+    </GetFileHash>
+    <Error Condition="'%(_HashedYMM4HostFile.FileHash)' != '%(_HashedYMM4HostFile.ExpectedHash)'"
+           Text="YMM4 Lite 4.58.0.0 の検証済み SHA-256 と一致しません: %(_HashedYMM4HostFile.FullPath) (実測: %(_HashedYMM4HostFile.FileHash))" />
+  </Target>
+
+  <Target Name="ValidateResolvedYMM4References" AfterTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_UnresolvedYMM4Reference Include="@(YMM4Reference->'%(HintPath)')" />
+      <_UnresolvedYMM4Reference Remove="@(ReferencePath)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+    </ItemGroup>
+    <Error Condition="'@(_UnresolvedYMM4Reference)' != ''"
+           Text="YMM4 の参照が指定先から解決されませんでした: @(_UnresolvedYMM4Reference, ', ')" />
+  </Target>
+</Project>

@@ -44,7 +44,7 @@ internal static class MotionBlurGraphicsChecks
         { BlurVelocity = new(3600, 0) };
         byte[] Render(RainfallParameters parameters, RainfallStroke[]? strokes = null, string png = "")
         {
-            renderer.Render(parameters, 1, pngPath: png, frameFactory: _ => strokes ?? [particle]);
+            renderer.Render(parameters, 1, pngImage: VerificationImages.LoadOptional(png), frameFactory: _ => strokes ?? [particle]);
             Draw(context, target, renderer.Output);
             return Read(context, target);
         }

@@ -8,7 +8,9 @@
 
 配布物の `.ymme` から導入する手順、DLLを手動で配置する手順、エフェクトの追加方法、設定範囲と制限は[Web版ユーザーズマニュアル](https://www.mine-blog.tech/ymm4/ymm4-rainfall-user-guide.html)を参照してください。対応ソースZIPには[HTML版マニュアル](docs/ymm4-rainfall-user-guide.html)も含まれています。
 
-動作を確認した環境は YMM4 Lite 4.56.1.0 です。他の版での動作は未確認です。
+このソースは **1.0.1** のものです。対象環境は YMM4およびYMM4 Lite 4.58.0.0 です。YMM4 4.57.0.1 以前を使っている場合は、従来の 1.0.0 をお使いください。
+
+バージョンごとの変更点は、[マニュアルの更新履歴](docs/ymm4-rainfall-user-guide.html#changelog)を参照してください。
 
 ## ソースコード
 

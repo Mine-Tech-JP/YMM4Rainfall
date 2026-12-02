@@ -19,15 +19,18 @@ internal sealed class RainfallEffectProcessor : IVideoEffectProcessor
     private bool errorReported;
     private bool disposed;
     private readonly WeatherFrameSource frames = new();
+    private readonly RainfallImageLibrary? imageLibrary;
+    internal int PngDecodeCount => renderer?.PngDecodeCount ?? 0;
 
     public RainfallEffectProcessor(IGraphicsDevicesAndContext devices, RainfallEffect item)
         : this(devices?.DeviceContext ?? throw new ArgumentNullException(nameof(devices)), item) { }
 
-    internal RainfallEffectProcessor(ID2D1DeviceContext context, RainfallEffect item)
+    internal RainfallEffectProcessor(ID2D1DeviceContext context, RainfallEffect item, RainfallImageLibrary? imageLibrary = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(item);
         this.item = item;
+        this.imageLibrary = imageLibrary;
         emptyBitmap = context.CreateEmptyBitmap();
         try
         {
@@ -85,30 +88,37 @@ internal sealed class RainfallEffectProcessor : IVideoEffectProcessor
                 }
                 var seconds = RainfallSimulation.GetSeconds(frame, fps);
                 var signature = item.MotionSignature(duration, fps);
-                var pngPath = string.Empty;
+                RainfallImageSnapshot? pngImage = null;
+                RainfallImageVerification? pngVerification = null;
                 var pngSourceSize = 0;
                 if (item.IsPng)
                 {
                     try
                     {
                         var builtIn = item.PngImageId == RainfallBuiltInImage.PigId;
-                        pngPath = builtIn ? RainfallBuiltInImage.PigPath : RainfallImageLibrary.Shared.Resolve(item.PngImageId);
-                        var entry = builtIn ? RainfallBuiltInImage.PigEntry
-                            : RainfallImageLibrary.Shared.Load().Single(image => image.Id == item.PngImageId);
+                        RainfallImageEntry entry;
+                        if (builtIn) { pngImage = RainfallBuiltInImage.PigSnapshot; entry = pngImage.Entry; }
+                        else
+                        {
+                            var resolved = (imageLibrary ?? RainfallImageLibrary.Shared)
+                                .ResolveForDrawing(item.PngImageId, renderer.PngVerification);
+                            pngImage = resolved.Snapshot; pngVerification = resolved.Verification;
+                            entry = resolved.Verification.Entry;
+                        }
                         pngSourceSize = Math.Max(entry.Width, entry.Height);
                         signature += "|" + entry.Hash;
                     }
                     catch (Exception exception)
                     {
-                        renderer.ClearRain();
+                        renderer.ForgetPng();
                         item.SetPngStatus(RainfallImageLibrary.ErrorText(exception));
                         return;
                     }
                 }
                 var parameters = item.GetParameters(frame, duration, fps, pngSourceSize);
-                renderer.Render(parameters, seconds, pngPath: pngPath,
+                renderer.Render(parameters, seconds, pngImage: pngImage,
                     frameFactory: bounds => frames.Evaluate(bounds, frame, duration, fps, signature,
-                        sampleFrame => item.GetParameters(sampleFrame, duration, fps, pngSourceSize)));
+                        sampleFrame => item.GetParameters(sampleFrame, duration, fps, pngSourceSize)), pngVerification: pngVerification);
                 if (item.IsPng) item.SetPngStatus(renderer.PngStatus);
             }
             catch (Exception exception)

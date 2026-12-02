@@ -2,7 +2,10 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Debug'
+    [string]$Configuration = 'Debug',
+    [string]$DotNetPath = 'dotnet',
+    [string]$YMM4DirPath,
+    [string]$WindowsSdkCache
 )
 
 Set-StrictMode -Version Latest
@@ -24,10 +27,15 @@ foreach ($environmentName in $environmentNames) {
 
 Push-Location -LiteralPath $projectRoot
 try {
-    $dotnetCommand = Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1
-    $localPropsPath = Join-Path $projectRoot 'Directory.Build.local.props'
-    if (-not (Test-Path -LiteralPath $localPropsPath -PathType Leaf)) {
-        throw 'Directory.Build.local.props.sample を Directory.Build.local.props にコピーし、開発用YMM4の参照先を設定してください。'
+    $dotnetCommand = Get-Command $DotNetPath -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $buildProperties = @()
+    if ($YMM4DirPath) {
+        $hostDirectory = (Resolve-Path -LiteralPath $YMM4DirPath).ProviderPath
+        $buildProperties += "-p:YMM4DirPath=$hostDirectory"
+    }
+    if ($WindowsSdkCache) {
+        $cacheDirectory = (Resolve-Path -LiteralPath $WindowsSdkCache).ProviderPath
+        $buildProperties += "-p:RestoreFallbackFolders=$cacheDirectory"
     }
 
     $env:DOTNET_CLI_HOME = Join-Path $projectRoot 'tmp/dotnet-home'
@@ -42,13 +50,11 @@ try {
     & $dotnetCommand.Source --version
     if ($LASTEXITCODE -ne 0) { throw 'global.json に対応する .NET SDK を利用できません。' }
 
-    & $dotnetCommand.Source restore ./YMM4Rainfall.sln --configfile ./NuGet.Config --nologo
-    if ($LASTEXITCODE -ne 0) { throw 'オフライン復元に失敗しました。SDKと既存の Windows SDK 参照パッケージの場所を確認してください。' }
+    # 2 プロジェクトを 1 ノードで復元・ビルドし、端末で別の MSBuild ワーカープロセスを必要としないようにします。
+    & $dotnetCommand.Source msbuild ./YMM4Rainfall.sln -restore -t:Build -m:1 -nologo "-p:Configuration=$Configuration" '-p:RestoreConfigFile=NuGet.Config' @buildProperties
+    if ($LASTEXITCODE -ne 0) { throw 'オフライン復元またはビルドに失敗しました。上のエラーを確認してください。' }
 
-    & $dotnetCommand.Source build ./YMM4Rainfall.sln -c $Configuration --no-restore --nologo
-    if ($LASTEXITCODE -ne 0) { throw 'ビルドに失敗しました。上のエラーを確認してください。' }
-
-    $outputPath = Join-Path $projectRoot "src/YMM4Rainfall/bin/$Configuration/net10.0-windows10.0.19041.0/YMM4Rainfall.dll"
+    $outputPath = Join-Path $projectRoot "src/YMM4Rainfall/bin/$Configuration/net11.0-windows10.0.19041.0/YMM4Rainfall.dll"
     if (-not (Test-Path -LiteralPath $outputPath -PathType Leaf)) {
         throw "出力DLLが見つかりません: $outputPath"
     }

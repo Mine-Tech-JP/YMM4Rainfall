@@ -100,15 +100,15 @@ internal static class ImageLibraryChecks
             var source = Source("source.png", 255);
             var hash = SHA256.HashData(File.ReadAllBytes(source));
             var entry = library.Add("ブタ", source);
-            var copied = library.Resolve(entry.Id);
+            var copied = VerificationImages.RegisteredPath(library, entry);
             require(copied != source && File.Exists(source));
             require(hash.SequenceEqual(SHA256.HashData(File.ReadAllBytes(copied))));
             File.Move(source, source + ".moved");
-            require(RainfallPngData.Load(library.Resolve(entry.Id)).Width == 4);
+            require(library.Resolve(entry.Id).Decode().Width == 4);
             var json = YmmJson.GetJsonText(new RainfallEffect(useNewItemDefaults: false) { PngImageId = entry.Id });
             require(!json.Contains(root) && !json.Contains("PngPath"));
             var restored = YmmJson.LoadFromText<RainfallEffect>(json)!;
-            require(new RainfallImageLibrary(library.Root).Resolve(restored.PngImageId) == copied);
+            require(new RainfallImageLibrary(library.Root).Resolve(restored.PngImageId).Entry == entry);
         });
         check("画像ライブラリ: 同じIDの置換を別インスタンスで反映・削除は原本保持", () =>
         {
@@ -121,7 +121,7 @@ internal static class ImageLibraryChecks
             var next = library.Replace(first.Id, second);
             require(next.Id == first.Id && next.Revision == 2 && next.Hash != first.Hash);
             var latest = reader.Resolve(first.Id);
-            require(latest != old && RainfallPngData.Load(latest).Pixels[2] == 80);
+            require(latest.Entry != old.Entry && latest.Decode().Pixels[2] == 80);
             library.Delete(next.Id);
             Fails(() => reader.Resolve(next.Id));
             require(File.Exists(source) && File.Exists(second));
@@ -152,7 +152,7 @@ internal static class ImageLibraryChecks
             using (var locked = new FileStream(library.RegistryPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 Fails(() => library.Replace(entry.Id, next));
             require(before.SequenceEqual(File.ReadAllBytes(library.RegistryPath)));
-            require(library.Resolve(entry.Id) == original);
+            require(library.Resolve(entry.Id).Entry == original.Entry);
             require(Directory.GetFiles(library.Root, "*.png").Length == 1);
         });
         check("画像ライブラリ: コピーの改変を検出し、元画像での置換で復旧", () =>
@@ -160,11 +160,12 @@ internal static class ImageLibraryChecks
             var library = new RainfallImageLibrary(Path.Combine(root, "integrity"));
             var source = Source("integrity.png", 255);
             var entry = library.Add("画像", source);
-            var path = library.Resolve(entry.Id);
+            _ = library.Resolve(entry.Id);
+            var path = VerificationImages.RegisteredPath(library, entry);
             File.WriteAllText(path, "corrupt");
             Fails(() => library.Resolve(entry.Id));
             var restored = library.Replace(entry.Id, source);
-            require(restored.Hash == entry.Hash && RainfallPngData.Load(library.Resolve(entry.Id)).Pixels[2] == 255);
+            require(restored.Hash == entry.Hash && library.Resolve(entry.Id).Decode().Pixels[2] == 255);
         });
         check("画像ライブラリ: 一覧のパス混入を拒否・同時書き込みを保護", () =>
         {

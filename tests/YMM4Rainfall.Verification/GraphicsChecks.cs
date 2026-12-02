@@ -283,7 +283,7 @@ internal static class GraphicsChecks
                     var parameters = effect.GetParameters(0, 60, 30, 800).Normalize();
                     require(parameters.ParticleSize == 800 * scale / 100.0);
                     var source = new WeatherFrameSource();
-                    renderer.Render(parameters, 0, pngPath: path, frameFactory: bounds =>
+                    renderer.Render(parameters, 0, pngImage: VerificationImages.Load(path), frameFactory: bounds =>
                     {
                         var particle = source.Evaluate(bounds, 0, 60, 30, scale.ToString(),
                             frame => effect.GetParameters(frame, 60, 30, 800))[0];
@@ -316,9 +316,11 @@ internal static class GraphicsChecks
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(32, 16, 96, 96, PixelFormats.Pbgra32, null, pixels, 128)));
             using (var stream = File.Create(path)) encoder.Save(stream);
+            string? loadStatus = null;
             byte[] Png(RainfallParameters p, double time = 1, string? selected = null)
             {
-                renderer.Render(p, time, pngPath: selected ?? path);
+                var image = VerificationImages.TryLoad(selected ?? path, out loadStatus);
+                renderer.Render(p, time, pngImage: image);
                 Draw(context, target, renderer.Output);
                 return ReadPixels(context, target);
             }
@@ -349,13 +351,13 @@ internal static class GraphicsChecks
                         Angle = angle
                     }).All(v => v == 0));
                 require(Png(p, selected: path + ".missing").All(v => v == 0));
-                require(renderer.PngStatus.Contains("見つかりません"));
+                require(loadStatus?.Contains("見つかりません") == true);
                 require(first.SequenceEqual(Png(p)));
                 using (var unlocked = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) require(unlocked.Length > 0);
                 var broken = Path.GetFullPath("tmp/png-test-broken.png");
                 File.WriteAllText(broken, "broken");
                 require(Png(p, selected: broken).All(v => v == 0));
-                require(renderer.PngStatus.Contains("読み込めません"));
+                require(loadStatus?.Contains("読み込めません") == true);
                 File.Copy(path, broken, true);
                 require(first.SequenceEqual(Png(p, selected: broken)));
                 require(Png(p, selected: "").All(v => v == 0));
@@ -364,15 +366,15 @@ internal static class GraphicsChecks
                 System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(16, 4), 2049);
                 File.WriteAllBytes(oversized, header);
                 require(Png(p, selected: oversized).All(v => v == 0));
-                require(renderer.PngStatus.Contains("2048"));
+                require(loadStatus?.Contains("2048") == true);
                 var hugeFile = Path.GetFullPath("tmp/png-test-large-file.png");
                 using (var stream = File.Create(hugeFile)) stream.SetLength(16 * 1024 * 1024 + 1);
                 require(Png(p, selected: hugeFile).All(v => v == 0));
-                require(renderer.PngStatus.Contains("16 MB"));
+                require(loadStatus?.Contains("16 MB") == true);
                 var wrongExtension = Path.GetFullPath("tmp/png-test-wrong.txt");
                 File.Copy(path, wrongExtension, true);
                 require(Png(p, selected: wrongExtension).All(v => v == 0));
-                require(renderer.PngStatus.Contains("PNG形式"));
+                require(loadStatus?.Contains("PNG形式") == true);
                 require(ReadPixels(context, input).All(v => v == 0));
             }
             finally { Fill(context, input, new Color4(0.08f, 0.12f, 0.18f, 1)); }
@@ -394,7 +396,7 @@ internal static class GraphicsChecks
             using (var stream = File.Create(path)) encoder.Save(stream);
             byte[] Png(RainfallParameters p, double time = 0)
             {
-                renderer.Render(p, time, pngPath: path);
+                renderer.Render(p, time, pngImage: VerificationImages.Load(path));
                 Draw(context, target, renderer.Output);
                 return ReadPixels(context, target);
             }
@@ -478,7 +480,7 @@ internal static class GraphicsChecks
                 var pig = Path.GetFullPath("samples/pig-side-256.png");
                 if (File.Exists(pig))
                 {
-                    renderer.Render(p with { ParticleSize = 256, RotationAngle = 25 }, 0, pngPath: pig);
+                    renderer.Render(p with { ParticleSize = 256, RotationAngle = 25 }, 0, pngImage: VerificationImages.Load(pig));
                     Draw(context, target, renderer.Output);
                     SavePng(Path.GetFullPath("tmp/rainfall-pig-rotation.png"), ReadPixels(context, target));
                 }
@@ -517,7 +519,7 @@ internal static class GraphicsChecks
                 require(found);
                 byte[] SwayFrame(double seconds)
                 {
-                    renderer.Render(p, seconds, pngPath: Path.GetFullPath("samples/pig-side-256.png"));
+                    renderer.Render(p, seconds, pngImage: VerificationImages.Load(Path.GetFullPath("samples/pig-side-256.png")));
                     Draw(context, target, renderer.Output);
                     return ReadPixels(context, target);
                 }
@@ -661,6 +663,9 @@ internal static class GraphicsChecks
             }
             finally { Fill(context, input, new Color4(0.08f, 0.12f, 0.18f, 1)); }
         });
+
+        BackgroundSnapshotChecks.RunGraphics(context, check, require);
+        ImageSnapshotChecks.RunGraphics(context, check, require);
 
         var previewPath = Path.GetFullPath(Path.Combine("tmp", "rainfall-preview.png"));
         Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);

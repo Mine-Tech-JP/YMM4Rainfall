@@ -42,7 +42,7 @@ internal sealed class RainfallImageEditor : UserControl, IPropertyEditorControl2
         select.Children.Add(Button("使用", () =>
         {
             var entry = Selected();
-            if (entry.Id != RainfallBuiltInImage.PigId) _ = library.Resolve(entry.Id);
+            if (entry.Id != RainfallBuiltInImage.PigId) entry = library.Resolve(entry.Id).Entry;
             Apply(entry.Id, entry.Revision);
             status.Text = $"「{entry.Name}」を使用します。";
         }));

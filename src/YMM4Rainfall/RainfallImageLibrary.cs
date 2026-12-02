@@ -10,10 +10,13 @@ namespace YMM4Rainfall;
 
 internal sealed record RainfallImageEntry(
     Guid Id, string Name, string Hash, long Revision, int Width, int Height);
+internal enum RainfallImageReadStage { BeforeFileRead, AfterFileRead }
 
 /// <summary>PNGをローカルライブラリへコピーし、IDで参照します。原本は変更しません。</summary>
 internal sealed class RainfallImageLibrary
 {
+    internal const long MaximumSnapshotCacheBytes = 64L * 1024 * 1024;
+    private sealed record CachedImage(string Stamp, RainfallImageSnapshot Snapshot, LinkedListNode<Guid> Node);
     private sealed class Registry
     {
         [JsonRequired] public int Version { get; set; } = 1;
@@ -33,9 +36,35 @@ internal sealed class RainfallImageLibrary
     private readonly object gate = new();
     private string? registryStamp;
     private IReadOnlyList<RainfallImageEntry> cached = [];
-    private readonly Dictionary<Guid, string> verified = [];
+    private readonly Dictionary<Guid, CachedImage> verified = [];
+    private readonly LinkedList<Guid> recent = [];
+    private readonly long maximumCacheBytes;
+    private long cachedSnapshotBytes;
+    private long snapshotCreationCount;
+    private object verificationGeneration = new();
+    internal long SnapshotCreationCount { get { lock (gate) return snapshotCreationCount; } }
+    // 隔離試験で読取と置換の交差位置を制御します。通常実行では未設定です。
+    internal Action<RainfallImageReadStage, RainfallImageEntry>? ReadObserver { get; init; }
+    internal long CachedSnapshotBytes { get { lock (gate) return cachedSnapshotBytes; } }
 
-    public RainfallImageLibrary(string root) => Root = Path.GetFullPath(root);
+    public RainfallImageLibrary(string root, long maximumCacheBytes = MaximumSnapshotCacheBytes)
+    {
+        if (maximumCacheBytes is < 1 or > MaximumSnapshotCacheBytes)
+            throw new ArgumentOutOfRangeException(nameof(maximumCacheBytes));
+        Root = Path.GetFullPath(root);
+        this.maximumCacheBytes = maximumCacheBytes;
+    }
+
+    /// <summary>次回に一覧と画像を再取得させ、共有キャッシュの参照を解放します。</summary>
+    internal void ClearCache()
+    {
+        lock (gate)
+        {
+            registryStamp = null;
+            cached = [];
+            ClearSnapshots();
+        }
+    }
 
     public IReadOnlyList<RainfallImageEntry> Load()
     {
@@ -47,7 +76,9 @@ internal sealed class RainfallImageLibrary
         var info = new FileInfo(RegistryPath);
         var stamp = info.Exists ? $"{info.Length}:{info.LastWriteTimeUtc.Ticks}" : "missing";
         if (!force && stamp == registryStamp) return cached;
-        if (!info.Exists) { cached = []; registryStamp = stamp; verified.Clear(); return cached; }
+        if (!info.Exists) { cached = []; registryStamp = stamp; ClearSnapshots(); return cached; }
+        // 読み直しに失敗した場合も、過去の検証済み実体を共有キャッシュから外します。
+        ClearSnapshots();
         using var stream = new FileStream(RegistryPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         if (stream.Length > 256 * 1024) throw new InvalidDataException("画像一覧が大きすぎます。既存の登録は変更しません。");
         Registry data;
@@ -62,11 +93,15 @@ internal sealed class RainfallImageLibrary
             throw new InvalidDataException("画像一覧の形式が不正です。既存の登録は変更しません。");
         cached = data.Images.ToArray();
         registryStamp = stamp;
-        verified.Clear();
         return cached;
     }
 
-    public string Resolve(Guid id)
+    /// <summary>描画側でパスを開き直さずに使える、登録情報と検証済みPNGの組を返します。</summary>
+    public RainfallImageSnapshot Resolve(Guid id)
+        => ResolveForDrawing(id, null).Snapshot!;
+
+    /// <summary>生存する検証済み描画資源が一致する場合は実体の再取得を省略します。</summary>
+    internal RainfallImageResolution ResolveForDrawing(Guid id, RainfallImageVerification? current)
     {
         lock (gate)
         {
@@ -74,19 +109,55 @@ internal sealed class RainfallImageLibrary
             var entry = ReadRegistry().FirstOrDefault(e => e.Id == id)
                 ?? throw new InvalidDataException("登録画像が見つかりません。画像を選び直してください。");
             var path = ImagePath(entry);
+            ReadObserver?.Invoke(RainfallImageReadStage.BeforeFileRead, entry);
             var info = new FileInfo(path);
-            if (!info.Exists) throw new InvalidDataException("登録画像のファイルが見つかりません。");
-            var stamp = $"{entry.Hash}:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
-            if (!verified.TryGetValue(id, out var previous) || previous != stamp)
+            if (!info.Exists)
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                if (stream.Length > RainfallPngData.MaximumBytes ||
-                    !string.Equals(Convert.ToHexString(SHA256.HashData(stream)), entry.Hash, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("登録画像が変更・破損しています。「置換」で登録し直してください。");
-                verified[id] = stamp;
+                RemoveSnapshot(id);
+                throw new InvalidDataException("登録画像のファイルが見つかりません。");
             }
-            return path;
+            var stamp = $"{entry.Hash}:{info.Length}:{info.LastWriteTimeUtc.Ticks}";
+            if (current is not null && ReferenceEquals(current.Generation, verificationGeneration) &&
+                current.Entry == entry && current.Stamp == stamp)
+                return new(null, current);
+            if (verified.TryGetValue(id, out var previous) && previous.Stamp == stamp && previous.Snapshot.Entry == entry)
+            {
+                recent.Remove(previous.Node);
+                recent.AddLast(previous.Node);
+                return new(previous.Snapshot, new(entry, stamp, verificationGeneration));
+            }
+            RemoveSnapshot(id);
+            // サイズ・時刻は旧スナップショットの再利用にだけ使います。
+            // 新しいバイト列は、同じオープンから取得した内容で必ず検証します。
+            var bytes = RainfallPngData.ReadBytes(path);
+            ReadObserver?.Invoke(RainfallImageReadStage.AfterFileRead, entry);
+            var snapshot = RainfallImageSnapshot.Create(entry, bytes);
+            snapshotCreationCount++;
+            if (snapshot.ByteLength <= maximumCacheBytes)
+            {
+                while (cachedSnapshotBytes + snapshot.ByteLength > maximumCacheBytes)
+                    RemoveSnapshot(recent.First!.Value);
+                var node = recent.AddLast(id);
+                verified.Add(id, new(stamp, snapshot, node));
+                cachedSnapshotBytes += snapshot.ByteLength;
+            }
+            return new(snapshot, new(entry, stamp, verificationGeneration));
         }
+    }
+
+    private void RemoveSnapshot(Guid id)
+    {
+        if (!verified.Remove(id, out var image)) return;
+        recent.Remove(image.Node);
+        cachedSnapshotBytes -= image.Snapshot.ByteLength;
+    }
+
+    private void ClearSnapshots()
+    {
+        verified.Clear();
+        recent.Clear();
+        cachedSnapshotBytes = 0;
+        verificationGeneration = new();
     }
 
     public RainfallImageEntry Add(string name, string source) => Save(null, name, source);
@@ -153,7 +224,7 @@ internal sealed class RainfallImageLibrary
     {
         WriteAtomic(RegistryPath, JsonSerializer.SerializeToUtf8Bytes(new Registry { Images = entries }, Options));
         registryStamp = null;
-        verified.Clear();
+        ClearSnapshots();
     }
     private static void WriteAtomic(string path, byte[] bytes)
     {
